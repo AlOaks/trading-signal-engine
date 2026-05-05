@@ -1,0 +1,23 @@
+# Rust / Cargo
+/target
+debug/
+**/*.rs.bk
+*.pdb
+
+# Environment & secrets
+.env
+.env.local
+.env.*.local
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Editors
+.idea/
+*.swp
+*.swo
+*~
+
+# Logs
+*.log

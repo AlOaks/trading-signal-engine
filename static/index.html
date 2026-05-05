@@ -1,0 +1,823 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<link rel="icon" type="image/x-icon" href="./trading-favicon.ico">
+<title>Signal Engine</title>
+<link href="https://fonts.googleapis.com/css2?family=Space+Mono:wght@400;700&family=Syne:wght@400;600;700;800&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg: #050507;
+    --surface: #0c0c10;
+    --surface2: #13131a;
+    --border: #1e1e2e;
+    --accent: #7c3aed;
+    --accent-glow: rgba(124, 58, 237, 0.15);
+    --accent2: #06b6d4;
+    --buy: #10b981;
+    --sell: #ef4444;
+    --hold: #c16f04;
+    --text: #e2e8f0;
+    --text-dim: #4a5568;
+    --text-muted: #2d3748;
+    --mono: 'Space Mono', monospace;
+    --sans: 'Syne', sans-serif;
+  }
+
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: var(--sans);
+    min-height: 100vh;
+    overflow-x: hidden;
+  }
+
+  /* Animated grid background */
+  body::before {
+    content: '';
+    position: fixed;
+    inset: 0;
+    background-image:
+      linear-gradient(rgba(124,58,237,0.04) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(124,58,237,0.04) 1px, transparent 1px);
+    background-size: 48px 48px;
+    pointer-events: none;
+    z-index: 0;
+  }
+
+  /* Glow orb */
+  body::after {
+    content: '';
+    position: fixed;
+    top: -200px;
+    left: 50%;
+    transform: translateX(-50%);
+    width: 800px;
+    height: 400px;
+    background: radial-gradient(ellipse, rgba(124,58,237,0.08) 0%, transparent 70%);
+    pointer-events: none;
+    z-index: 0;
+  }
+
+  /* Header */
+  header {
+    position: relative;
+    z-index: 10;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 20px 40px;
+    border-bottom: 1px solid var(--border);
+    backdrop-filter: blur(8px);
+  }
+
+  .logo {
+    font-family: var(--sans);
+    font-weight: 800;
+    font-size: 20px;
+    letter-spacing: -0.5px;
+    color: var(--text);
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+
+  .logo-dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: var(--accent);
+    box-shadow: 0 0 12px var(--accent);
+    animation: breathe 2s ease-in-out infinite;
+  }
+
+  @keyframes breathe {
+    0%, 100% { opacity: 1; transform: scale(1); }
+    50% { opacity: 0.5; transform: scale(0.8); }
+  }
+
+  .header-right {
+    display: flex;
+    align-items: center;
+    gap: 16px;
+  }
+
+  .ws-status {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font-family: var(--mono);
+    font-size: 11px;
+    color: var(--text-dim);
+    letter-spacing: 1px;
+  }
+
+  .ws-dot {
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: var(--hold);
+    transition: background 0.3s, box-shadow 0.3s;
+  }
+
+  .ws-dot.connected {
+    background: var(--buy);
+    box-shadow: 0 0 8px var(--buy);
+    animation: breathe 1.5s ease-in-out infinite;
+  }
+
+  /* Main layout */
+  .layout {
+    position: relative;
+    z-index: 1;
+    display: grid;
+    grid-template-columns: 320px 1fr;
+    height: calc(100vh - 65px);
+  }
+
+  /* Market selector panel */
+  .sidebar {
+    border-right: 1px solid var(--border);
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+  }
+
+  .sidebar-header {
+    padding: 20px 24px 12px;
+    border-bottom: 1px solid var(--border);
+  }
+
+  .sidebar-title {
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 3px;
+    color: var(--text-dim);
+    text-transform: uppercase;
+    margin-bottom: 12px;
+  }
+
+  .search-wrap {
+    position: relative;
+  }
+
+  .search-input {
+    width: 100%;
+    background: var(--surface2);
+    border: 1px solid var(--border);
+    color: var(--text);
+    font-family: var(--mono);
+    font-size: 12px;
+    padding: 9px 12px 9px 36px;
+    outline: none;
+    transition: border-color 0.2s;
+    border-radius: 4px;
+  }
+
+  .search-input:focus { border-color: var(--accent); }
+  .search-input::placeholder { color: var(--text-muted); }
+
+  .search-icon {
+    position: absolute;
+    left: 10px;
+    top: 50%;
+    transform: translateY(-50%);
+    color: var(--text-dim);
+    font-size: 14px;
+    pointer-events: none;
+  }
+
+  .markets-list {
+    flex: 1;
+    overflow-y: auto;
+    padding: 8px 0;
+  }
+
+  .market-item {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 10px 24px;
+    cursor: pointer;
+    transition: background 0.15s;
+    border-left: 2px solid transparent;
+  }
+
+  .market-item:hover {
+    background: var(--accent-glow);
+    border-left-color: var(--accent);
+  }
+
+  .market-item.subscribed {
+    background: var(--accent-glow);
+    border-left-color: var(--accent);
+  }
+
+  .market-item.disabled {
+    opacity: 0.4;
+    cursor: not-allowed;
+  }
+
+  .market-name {
+    font-family: var(--mono);
+    font-size: 13px;
+    color: var(--text);
+  }
+
+  .market-base {
+    font-size: 10px;
+    color: var(--text-dim);
+    margin-top: 2px;
+  }
+
+  .market-badge {
+    font-family: var(--mono);
+    font-size: 9px;
+    padding: 2px 6px;
+    border-radius: 3px;
+    background: var(--accent);
+    color: white;
+    letter-spacing: 1px;
+    text-transform: uppercase;
+  }
+
+  /* Main content */
+  .main {
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+  }
+
+  /* Tabs */
+  .tabs-bar {
+    display: flex;
+    align-items: center;
+    border-bottom: 1px solid var(--border);
+    padding: 0 24px;
+    gap: 0;
+    min-height: 48px;
+    overflow-x: auto;
+  }
+
+  .tab {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 0 16px;
+    height: 48px;
+    cursor: pointer;
+    border-bottom: 2px solid transparent;
+    font-family: var(--mono);
+    font-size: 12px;
+    color: var(--text-dim);
+    white-space: nowrap;
+    transition: all 0.15s;
+    position: relative;
+  }
+
+  .tab:hover { color: var(--text); }
+
+  .tab.active {
+    color: var(--accent2);
+    border-bottom-color: var(--accent2);
+  }
+
+  .tab-close {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 16px;
+    height: 16px;
+    border-radius: 50%;
+    font-size: 10px;
+    color: var(--text-dim);
+    transition: all 0.15s;
+    margin-left: 2px;
+  }
+
+  .tab-close:hover {
+    background: rgba(239,68,68,0.2);
+    color: var(--sell);
+  }
+
+  .tab-indicator {
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: var(--accent2);
+    animation: breathe 1.5s ease-in-out infinite;
+  }
+
+  .empty-tabs {
+    font-family: var(--mono);
+    font-size: 12px;
+    color: var(--text-muted);
+    padding: 0 16px;
+    display: flex;
+    align-items: center;
+    height: 48px;
+  }
+
+  /* Content area */
+  .content {
+    flex: 1;
+    overflow-y: auto;
+    padding: 28px 32px;
+  }
+
+  /* Empty state */
+  .empty-state {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    height: 100%;
+    gap: 16px;
+    color: var(--text-dim);
+  }
+
+  .empty-icon {
+    font-size: 48px;
+    opacity: 0.2;
+  }
+
+  .empty-title {
+    font-size: 18px;
+    font-weight: 700;
+    color: var(--text-muted);
+  }
+
+  .empty-sub {
+    font-family: var(--mono);
+    font-size: 12px;
+    color: var(--text-muted);
+    text-align: center;
+    line-height: 1.8;
+  }
+
+  /* Waiting state */
+  .waiting {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    height: 100%;
+    gap: 20px;
+  }
+
+  .waiting-ring {
+    width: 64px;
+    height: 64px;
+    border: 2px solid var(--border);
+    border-top-color: var(--accent);
+    border-radius: 50%;
+    animation: spin 1s linear infinite;
+  }
+
+  @keyframes spin { to { transform: rotate(360deg); } }
+
+  .waiting-title {
+    font-size: 16px;
+    font-weight: 700;
+    color: var(--text);
+  }
+
+  .waiting-sub {
+    font-family: var(--mono);
+    font-size: 11px;
+    color: var(--text-dim);
+    text-align: center;
+    line-height: 2;
+    letter-spacing: 0.5px;
+  }
+
+  .waiting-ticker {
+    font-family: var(--mono);
+    font-size: 24px;
+    font-weight: 700;
+    color: var(--accent);
+    letter-spacing: 4px;
+  }
+
+  /* Signals list */
+  .signals-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 20px;
+  }
+
+  .signals-title {
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 3px;
+    color: var(--text-dim);
+    text-transform: uppercase;
+  }
+
+  .signal-count {
+    font-family: var(--mono);
+    font-size: 11px;
+    color: var(--text-dim);
+  }
+
+  .signals-list {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+
+  .signal-card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    padding: 16px 20px;
+    display: grid;
+    grid-template-columns: 80px 1fr auto auto;
+    align-items: center;
+    gap: 20px;
+    transition: border-color 0.2s;
+    animation: slideIn 0.3s ease;
+  }
+
+  @keyframes slideIn {
+    from { opacity: 0; transform: translateY(-8px); }
+    to { opacity: 1; transform: translateY(0); }
+  }
+
+  .signal-card:first-child { border-color: var(--accent); }
+  .signal-card.buy { border-left: 3px solid var(--buy); }
+  .signal-card.sell { border-left: 3px solid var(--sell); }
+  .signal-card.hold { border-left: 3px solid var(--hold); }
+
+  .signal-type {
+    font-family: var(--mono);
+    font-size: 13px;
+    font-weight: 700;
+    letter-spacing: 2px;
+    text-transform: uppercase;
+  }
+
+  .signal-type.buy { color: var(--buy); }
+  .signal-type.sell { color: var(--sell); }
+  .signal-type.hold { color: var(--hold); }
+
+  .signal-indicators {
+    display: flex;
+    gap: 16px;
+    flex-wrap: wrap;
+  }
+
+  .indicator {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+  }
+
+  .indicator-label {
+    font-family: var(--mono);
+    font-size: 9px;
+    color: var(--text-dim);
+    letter-spacing: 1px;
+    text-transform: uppercase;
+  }
+
+  .indicator-value {
+    font-family: var(--mono);
+    font-size: 12px;
+    color: var(--text);
+  }
+
+  .indicator-value.null { color: var(--text-muted); }
+
+  .signal-price {
+    font-family: var(--mono);
+    font-size: 16px;
+    font-weight: 700;
+    color: var(--text);
+    text-align: right;
+  }
+
+  .signal-time {
+    font-family: var(--mono);
+    font-size: 10px;
+    color: var(--text-dim);
+    text-align: right;
+    margin-top: 4px;
+  }
+
+  /* Scrollbar */
+  ::-webkit-scrollbar { width: 4px; height: 4px; }
+  ::-webkit-scrollbar-track { background: transparent; }
+  ::-webkit-scrollbar-thumb { background: var(--border); border-radius: 2px; }
+  ::-webkit-scrollbar-thumb:hover { background: var(--text-muted); }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="logo">
+    <div class="logo-dot"></div>
+    Signal Engine
+  </div>
+  <div class="header-right">
+    <div class="ws-status">
+      <div class="ws-dot" id="wsDot"></div>
+      <span id="wsStatus">CONNECTING</span>
+    </div>
+  </div>
+</header>
+
+<div class="layout">
+  <!-- Sidebar: market selector -->
+  <aside class="sidebar">
+    <div class="sidebar-header">
+      <div class="sidebar-title">Markets</div>
+      <div class="search-wrap">
+        <span class="search-icon">⌕</span>
+        <input class="search-input" id="searchInput" placeholder="Search symbol..." oninput="filterMarkets()">
+      </div>
+    </div>
+    <div class="markets-list" id="marketsList">
+      <div style="padding: 20px 24px; font-family: var(--mono); font-size: 11px; color: var(--text-dim);">
+        Loading markets...
+      </div>
+    </div>
+  </aside>
+
+  <!-- Main: tabs + signals -->
+  <main class="main">
+    <div class="tabs-bar" id="tabsBar">
+      <div class="empty-tabs">← Select a market to begin</div>
+    </div>
+    <div class="content" id="content">
+      <div class="empty-state">
+        <div class="empty-icon">◈</div>
+        <div class="empty-title">No active markets</div>
+        <div class="empty-sub">
+          Select up to 5 markets from the sidebar<br>
+          to start receiving live signals
+        </div>
+      </div>
+    </div>
+  </main>
+</div>
+
+<script>
+const API = '';
+const WS_URL = `ws://${location.host}/signals/ws`;
+const MAX_TABS = 5;
+const MAX_SIGNALS = 50;
+
+let markets = [];
+let tabs = {}; // symbol → { ws, signals, active }
+let activeTab = null;
+let ws = null;
+
+// ── WebSocket connection ──────────────────────────────────
+function connectWS() {
+  ws = new WebSocket(WS_URL);
+
+  ws.onopen = () => {
+    document.getElementById('wsDot').classList.add('connected');
+    document.getElementById('wsStatus').textContent = 'LIVE';
+    // Resubscribe to all active tabs
+    Object.keys(tabs).forEach(symbol => subscribe(symbol));
+  };
+
+  ws.onmessage = (event) => {
+    const signal = JSON.parse(event.data);
+    if (!signal.symbol) return;
+    handleSignal(signal);
+  };
+
+  ws.onclose = () => {
+    document.getElementById('wsDot').classList.remove('connected');
+    document.getElementById('wsStatus').textContent = 'RECONNECTING';
+    setTimeout(connectWS, 2000);
+  };
+
+  ws.onerror = () => ws.close();
+}
+
+function subscribe(symbol) {
+  if (ws?.readyState === WebSocket.OPEN) {
+    ws.send(JSON.stringify({ action: 'Subscribe', symbol }));
+  }
+}
+
+function unsubscribe(symbol) {
+  if (ws?.readyState === WebSocket.OPEN) {
+    ws.send(JSON.stringify({ action: 'Unsubscribe', symbol }));
+  }
+}
+
+// ── Markets ───────────────────────────────────────────────
+async function loadMarkets() {
+  const res = await fetch(`${API}/markets`);
+  const data = await res.json();
+  markets = data.markets;
+  renderMarkets(markets);
+}
+
+function filterMarkets() {
+  const q = document.getElementById('searchInput').value.toUpperCase();
+  const filtered = markets.filter(m =>
+    m.symbol.includes(q) || m.baseAsset.includes(q)
+  );
+  renderMarkets(filtered);
+}
+
+function renderMarkets(list) {
+  const el = document.getElementById('marketsList');
+  const subscribedCount = Object.keys(tabs).length;
+
+  el.innerHTML = list.map(m => {
+    const isSubscribed = tabs[m.symbol] !== undefined;
+    const isDisabled = !isSubscribed && subscribedCount >= MAX_TABS;
+    return `
+      <div class="market-item ${isSubscribed ? 'subscribed' : ''} ${isDisabled ? 'disabled' : ''}"
+           onclick="${isDisabled ? '' : `toggleMarket('${m.symbol}')`}">
+        <div>
+          <div class="market-name">${m.symbol}</div>
+          <div class="market-base">${m.baseAsset} / USDT</div>
+        </div>
+        ${isSubscribed ? '<div class="market-badge">Live</div>' : ''}
+      </div>
+    `;
+  }).join('');
+}
+
+// ── Tabs ──────────────────────────────────────────────────
+function toggleMarket(symbol) {
+  if (tabs[symbol]) {
+    closeTab(symbol);
+  } else {
+    if (Object.keys(tabs).length >= MAX_TABS) return;
+    openTab(symbol);
+  }
+}
+
+function openTab(symbol) {
+  tabs[symbol] = { signals: [], waiting: true };
+  subscribe(symbol);
+  setActiveTab(symbol);
+  renderTabs();
+  renderMarkets(markets.filter(m =>
+    m.symbol.includes(document.getElementById('searchInput').value.toUpperCase())
+  ));
+}
+
+function closeTab(symbol) {
+  unsubscribe(symbol);
+  delete tabs[symbol];
+
+  if (activeTab === symbol) {
+    const remaining = Object.keys(tabs);
+    activeTab = remaining.length > 0 ? remaining[remaining.length - 1] : null;
+  }
+
+  renderTabs();
+  renderContent();
+  renderMarkets(markets.filter(m =>
+    m.symbol.includes(document.getElementById('searchInput').value.toUpperCase())
+  ));
+}
+
+function setActiveTab(symbol) {
+  activeTab = symbol;
+  renderTabs();
+  renderContent();
+}
+
+function renderTabs() {
+  const bar = document.getElementById('tabsBar');
+  const symbols = Object.keys(tabs);
+
+  if (symbols.length === 0) {
+    bar.innerHTML = '<div class="empty-tabs">← Select a market to begin</div>';
+    return;
+  }
+
+  bar.innerHTML = symbols.map(symbol => {
+    const isActive = symbol === activeTab;
+    const tab = tabs[symbol];
+    return `
+      <div class="tab ${isActive ? 'active' : ''}" onclick="setActiveTab('${symbol}')">
+        ${tab.waiting ? '<div class="tab-indicator"></div>' : ''}
+        ${symbol}
+        <span class="tab-close" onclick="event.stopPropagation(); closeTab('${symbol}')">✕</span>
+      </div>
+    `;
+  }).join('');
+}
+
+function renderContent() {
+  const content = document.getElementById('content');
+
+  if (!activeTab) {
+    content.innerHTML = `
+      <div class="empty-state">
+        <div class="empty-icon">◈</div>
+        <div class="empty-title">No active markets</div>
+        <div class="empty-sub">
+          Select up to 5 markets from the sidebar<br>
+          to start receiving live signals
+        </div>
+      </div>
+    `;
+    return;
+  }
+
+  const tab = tabs[activeTab];
+  if (!tab) return;
+
+  if (tab.waiting) {
+    content.innerHTML = `
+      <div class="waiting">
+        <div class="waiting-ticker">${activeTab}</div>
+        <div class="waiting-ring"></div>
+        <div class="waiting-title">Awaiting first signal</div>
+        <div class="waiting-sub">
+          Connected to Binance stream<br>
+          First signal arrives on the next closed candle<br>
+          <span style="color: var(--accent)">Usually within 60 seconds</span>
+        </div>
+      </div>
+    `;
+    return;
+  }
+
+  const signals = tab.signals;
+  content.innerHTML = `
+    <div class="signals-header">
+      <div class="signals-title">Live Signals — ${activeTab}</div>
+      <div class="signal-count">${signals.length} received</div>
+    </div>
+    <div class="signals-list">
+      ${signals.map((s, i) => renderSignalCard(s, i === 0)).join('')}
+    </div>
+  `;
+}
+
+function renderSignalCard(s, isLatest) {
+  const type = s.signal_type.toLowerCase();
+  const time = new Date(s.timestamp).toLocaleTimeString();
+  return `
+    <div class="signal-card ${type} ${isLatest ? 'latest' : ''}">
+      <div class="signal-type ${type}">${s.signal_type}</div>
+      <div class="signal-indicators">
+        <div class="indicator">
+          <div class="indicator-label">RSI</div>
+          <div class="indicator-value ${s.rsi === null ? 'null' : ''}">${s.rsi !== null ? s.rsi.toFixed(2) : '—'}</div>
+        </div>
+        <div class="indicator">
+          <div class="indicator-label">MACD</div>
+          <div class="indicator-value ${s.macd === null ? 'null' : ''}">${s.macd !== null ? s.macd.toFixed(4) : '—'}</div>
+        </div>
+        <div class="indicator">
+          <div class="indicator-label">BB Upper</div>
+          <div class="indicator-value ${s.bb_upper === null ? 'null' : ''}">${s.bb_upper !== null ? s.bb_upper.toFixed(2) : '—'}</div>
+        </div>
+        <div class="indicator">
+          <div class="indicator-label">BB Lower</div>
+          <div class="indicator-value ${s.bb_lower === null ? 'null' : ''}">${s.bb_lower !== null ? s.bb_lower.toFixed(2) : '—'}</div>
+        </div>
+      </div>
+      <div>
+        <div class="signal-price">$${s.price.toLocaleString('en-US', {minimumFractionDigits: 2, maximumFractionDigits: 2})}</div>
+        <div class="signal-time">${time}</div>
+      </div>
+    </div>
+  `;
+}
+
+// ── Signal handler ────────────────────────────────────────
+function handleSignal(signal) {
+  const symbol = signal.symbol;
+  if (!tabs[symbol]) return;
+
+  tabs[symbol].waiting = false;
+  tabs[symbol].signals.unshift(signal); // newest first
+
+  if (tabs[symbol].signals.length > MAX_SIGNALS) {
+    tabs[symbol].signals.pop();
+  }
+
+  // Update tab indicator
+  renderTabs();
+
+  // Re-render content if this is the active tab
+  if (activeTab === symbol) {
+    renderContent();
+  }
+}
+
+// ── Init ──────────────────────────────────────────────────
+connectWS();
+loadMarkets();
+</script>
+</body>
+</html>
